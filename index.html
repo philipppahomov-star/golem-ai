@@ -86,12 +86,9 @@ let token='',messages=[],epoch=0,notice=''
 
 
 $('#eye').onclick=()=>{const p=$('#pass');p.type=p.type==='password'?'text':'password';$('#eye').ariaLabel=p.type==='text'?'Скрыть пароль':'Показать пароль'}
-const vault=location.hash.slice(1)
-if(vault)history.replaceState(null,'',location.pathname+location.search)
-else $('#err').textContent='Для входа откройте личную ссылку GOLEM AI.'
+const vault='AJ0QHN95LYtjmJFbstdKTReHM+CN8FixaooufFqWx6NlnUidr2B8IEIjr4PqjcR9znSKQmeyK/++c1j3qYx/HTDlnuewLOa/gKrhVQgBfgIgxS4bnW3uWiYMS6MtSvdPGzl1U5HUP40bHSprV5eVwWGaei5btrYPu1iTG0E6+dryjlsj3raWWyhoaTeTKOKGCsOxnFR5E4OIgMAURt5BY2MKjm1uroct12G9jRGS4oFIftmwjNCrkQBl7I8iCmbc/2gp4BvkVn3T8vsYoGRk0l+vpUFAO6apWYGiS2omt8Vszt4iuVjEPWRWLiVtlAGXiB3xRADIfn2s/sg7NmwmWahDPuOGj3m2XeEZU9UyCCWjFuhlmJXKcq0aMSy4cT0+TP8TM21PE+rjRMf/iXZ2wWJoxjAUukHUVebdR60RywNVi4oU5vEDnb41CihQwnt+57Wz64G61zSqChi39v3p4QHgutf+N8PzbxEiTsujPQs8SDTh7hFswNBP6PuKqJEYkgUxK9bw4FbsX5HdonjAot1QGIDgXLbXlYyDgKgUZem1yhjZloAoif5kVw0EE7/XvfEIp1hMzujUFhO3uzNfeDIZtZOM9lsJ8mxE3TmWcse0J+94LNfa2C+ZnZbeDL5g21Pv9a9I3cTc0i9y8Kdi2TMifwQNanTcvONROlN1T/j/+gdEcqZP1p8p5tHZTs6K4TnHnrEYN3FdWBwzR2oIPQwuZ/4ttranZ6g+wWDLyGz83kzAmJYAfx7TmKd5nv8wk3rRhrV7avakhBGAdXzfHPj9PGXjx2OcJAHc/oAVSK2aliu0UIEpfKVGXt4PfwlR8PlHdgLHUzFueKhZBAya4SHA3ltMe5c+jieIWWggNEW9iJDEVaPJbc+SxrEPUKhlu1yw68WloeiQx06rrDFtrubev+raVUs4Sq3uZwI++NV4qiDEKzumRak2cpG+zhwm5SNoY8x8t4ghBiOzSfyZpSTOf5TfHyODFvnN9YuGVsWn7hBevODr8qqSGBYGypqrINqo1g=='
 async function api(path,body){
  if(path==='login'){
-  if(!vault)throw Error('Для входа откройте личную ссылку GOLEM AI.')
   if(!globalThis.crypto?.subtle)throw Error('Откройте страницу по HTTPS в Safari или Chrome.')
   const enc=new TextEncoder(), bytes=Uint8Array.from(atob(vault),x=>x.charCodeAt(0))
   const raw=await crypto.subtle.importKey('raw',enc.encode(body.password),'PBKDF2',false,['deriveKey'])
