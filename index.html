@@ -66,22 +66,116 @@ aside .brand{top:18px;left:6%}aside footer,#login small{display:none}
 <div id="dock"><div id="status" role="status"></div><form id="compose"><textarea rows="1" id="msg" maxlength="16000" aria-label="Сообщение" placeholder="Напишите GOLEM AI…" required></textarea><button class="primary" id="send" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form></div></section>
 <script>
 const endpoint='https://agent.timeweb.cloud/api/v1/cloud-ai/agents/80b890e1-e193-45bf-8d43-0295cda4c08a/v1/chat/completions'
-const $=s=>document.querySelector(s), canvas=$('canvas'),ctx=canvas.getContext('2d')
-function draw(){
- const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(devicePixelRatio,2),scale=Math.min(w,h)*.32
- canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d);ctx.translate(w/2,h*(innerWidth<=740?.56:.5))
- for(let i=0;i<420;i++){
- const a=i*Math.PI/210
- for(let j=0;j<90;j++){
- const b=j*Math.PI/45+.8*Math.sin(3*a),r=.89+.37*Math.cos(b)+.12*Math.sin(3*a+b)
- const x=r*Math.cos(a),y=r*Math.sin(a),z=.46*Math.sin(b)+.32*Math.cos(2*a+.5)
- const v=y*.74-z*.67,depth=y*.67+z*.74,k=scale/(1.13-.14*depth)
- ctx.fillStyle=j%9===0?'#e1fff0':'#64ffd1';ctx.globalAlpha=Math.max(.08,.38+.32*depth+.18*Math.cos(4*b+a))
- const size=Math.max(.55,scale/125)*(1+.3*depth)
- ctx.fillRect((x*.85+v*.53)*k,(v*.85-x*.53)*k,size,size)
- }}
+const $=s=>document.querySelector(s)
+function startOrb(force2d=false){
+ const canvas=$('canvas')
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ let w,h,frame=0,last=0,elapsed=0
+ const gl=!force2d&&canvas.getContext('webgl',{alpha:true,antialias:false,depth:false,powerPreference:'low-power'})
+ let render
+ if(gl){
+  const program=gl.createProgram()
+  function shader(type,src){
+   const sh=gl.createShader(type)
+   gl.shaderSource(sh,src);gl.compileShader(sh)
+   if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
+   gl.attachShader(program,sh)
+  }
+  shader(gl.VERTEX_SHADER,`
+   attribute vec3 grid;
+   uniform vec2 viewport;
+   uniform float t,scale,offset,minimum;
+   varying lowp vec4 tint;
+   void main(){
+    float a=grid.x;
+    float b=grid.y+.8*sin(3.*a)+.15*sin(.63*t+2.*a)-.13*t;
+    float r=.89+.37*cos(b)+.12*sin(3.*a+b+.45*t)+.028*sin(4.*a-.72*t);
+    float x=r*cos(a),y=r*sin(a);
+    float z=.46*sin(b)+.32*cos(2.*a+.5-.32*t);
+    float tilt=.736+.16*sin(.4*t);
+    float v=y*cos(tilt)-z*sin(tilt),depth=y*sin(tilt)+z*cos(tilt);
+    float turn=.558+.102*t+.05*sin(.56*t);
+    vec2 p=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*vec2(x,v);
+    p*=scale*(1.+.022*sin(.92*t))/(1.13-.14*depth);
+    p.y+=offset+scale*.022*sin(.68*t);
+    gl_Position=vec4(p*vec2(2.,-2.)/viewport,0.,1.);
+    float diameter=max(minimum,scale/125.)*(1.+.3*depth);
+    gl_PointSize=max(2.,ceil(diameter+1.));
+    float light=clamp(.38+.32*depth+.18*cos(4.*b+a-.62*t),.08,.94);
+    tint=vec4(mix(vec3(.39,1.,.82),vec3(.88,1.,.94),grid.z),light*min(1.,diameter*diameter*.35));
+   }`)
+  shader(gl.FRAGMENT_SHADER,`
+   precision mediump float;
+   varying lowp vec4 tint;
+   void main(){
+    vec2 q=gl_PointCoord-.5;
+    float alpha=tint.a*(1.-smoothstep(.015,.25,dot(q,q)));
+    gl_FragColor=vec4(tint.rgb*alpha,alpha);
+   }`)
+  gl.linkProgram(program)
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+  gl.useProgram(program)
+  const points=new Float32Array(420*90*3)
+  let n=0
+  for(let i=0;i<420;i++)for(let j=0;j<90;j++){
+   points[n++]=i*Math.PI/210; points[n++]=j*Math.PI/45; points[n++]=j%9===0?1:0
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW)
+  const loc=gl.getAttribLocation(program,'grid')
+  gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,0,0)
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+  const u=name=>gl.getUniformLocation(program,name)
+  const time=u('t'),view=u('viewport'),scale=u('scale'),offset=u('offset'),minimum=u('minimum')
+  render=t=>{
+   gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT)
+   gl.uniform2f(view,w,h);gl.uniform1f(time,t)
+   gl.uniform1f(scale,Math.min(w,h)*.318)
+   gl.uniform1f(minimum,.55*Math.min(devicePixelRatio,2))
+   gl.uniform1f(offset,innerWidth<=740?h*.06:0)
+   gl.drawArrays(gl.POINTS,0,points.length/3)
+  }
+  canvas.addEventListener('webglcontextlost',e=>e.preventDefault())
+  canvas.addEventListener('webglcontextrestored',()=>{cancelAnimationFrame(frame);canvas.replaceWith(canvas.cloneNode());startOrb(true)},{once:true})
+ }else{
+  const c=canvas.getContext('2d')
+  render=t=>{
+   const scale=Math.min(w,h)*.318
+   c.resetTransform();c.clearRect(0,0,w,h);c.translate(w/2,h*(innerWidth<=740?.56:.5))
+   c.rotate(-.558-.102*t);c.fillStyle='#78ffda'
+   for(let i=0;i<300;i++){
+    const a=i*Math.PI/150
+    for(let j=0;j<72;j++){
+     const b=j*Math.PI/36+.8*Math.sin(3*a)-.13*t,r=.89+.37*Math.cos(b)+.12*Math.sin(3*a+b+.45*t)
+     const x=r*Math.cos(a),y=r*Math.sin(a),z=.46*Math.sin(b)+.32*Math.cos(2*a+.5-.32*t)
+     const depth=y*.67+z*.74,k=scale/(1.13-.14*depth),size=Math.max(.9,scale/99)*(1+.3*depth)
+     c.globalAlpha=Math.max(.08,.38+.32*depth+.18*Math.cos(4*b+a-.62*t))
+     c.fillRect(x*k,(y*.74-z*.67)*k,size,size)
+    }
+   }
+  }
+ }
+ function tick(now){
+  if(last)elapsed+=Math.min(64,now-last)/1000
+  last=now;render(elapsed)
+  if(!reduced.matches)frame=requestAnimationFrame(tick)
+ }
+ function update(){
+  cancelAnimationFrame(frame);last=0
+  if(!canvas.isConnected||document.hidden||$('#gate').hidden)return
+  const d=Math.min(devicePixelRatio,2)
+  w=Math.round(canvas.clientWidth*d);h=Math.round(canvas.clientHeight*d)
+  if(!w||!h)return
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  frame=requestAnimationFrame(tick)
+ }
+ new ResizeObserver(update).observe(canvas)
+ new MutationObserver(update).observe($('#gate'),{attributes:true,attributeFilter:['hidden']})
+ document.addEventListener('visibilitychange',update)
+ reduced.addEventListener('change',update)
+ update()
 }
-new ResizeObserver(draw).observe(canvas)
+try{startOrb()}catch{const el=$('canvas');el.replaceWith(el.cloneNode());startOrb(true)}
 let token='',messages=[],epoch=0,notice=''
 
 
